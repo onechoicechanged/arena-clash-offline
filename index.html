@@ -1,0 +1,167 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><title>Arena Clash Offline</title><style>
+*{box-sizing:border-box}html,body{height:100dvh;overscroll-behavior:none;-webkit-tap-highlight-color:transparent}body{margin:0;font-family:system-ui;background:#102a43;color:#fff;display:flex;flex-direction:column;font-size:16px}
+header{padding:8px;display:flex;gap:6px;flex-wrap:wrap;align-items:center;background:#17324a;box-shadow:0 2px 14px #0005}header b{font-size:20px}
+#hud{font-weight:800;background:#ffffffdd;color:#17324a;border-radius:999px;padding:7px 11px;flex:1;text-align:center;min-width:180px}
+button{min-height:48px;border:0;border-radius:14px;padding:10px 13px;background:#ffb300;color:#17324a;font-weight:900;cursor:pointer;box-shadow:0 3px 0 #0004}button:active{transform:translateY(2px);box-shadow:none}
+.help{margin:0;padding:8px 10px;text-align:center;font-weight:750;background:#0d2136}
+canvas{display:block;margin:0 auto;background:#69b56b;width:min(520px,100vw);height:auto;max-height:calc(100dvh - 300px);aspect-ratio:520/650;touch-action:none}
+#energy{height:22px;background:#243b53;position:relative}#energyFill{height:100%;background:linear-gradient(90deg,#d500f9,#ff80ff);width:60%}#energy span{position:absolute;inset:0;text-align:center;font-weight:900;text-shadow:0 1px 2px #000}
+#cards{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;padding:9px;max-width:620px;width:100%;margin:auto}
+.card{background:#fff;color:#17324a;border-radius:15px;padding:8px 3px;min-height:86px;text-align:center;cursor:pointer;border:4px solid transparent;position:relative;font-size:14px}.card.sel{border-color:#ffb300;transform:translateY(-4px)}.card.lock,.card.cant{opacity:.45}.card .icon{font-size:30px}.cost{position:absolute;top:-7px;left:-5px;background:#d500f9;color:#fff;border-radius:50%;width:29px;height:29px;line-height:29px;font-weight:900}
+#next{text-align:center;padding:0 8px 8px;color:#d9e2ec;font-weight:700}
+@media(max-width:640px){header b{font-size:18px}#hud{order:3;flex-basis:100%}button{flex:1;padding:9px 6px}.help{font-size:14px}canvas{max-height:calc(100dvh - 330px)}}
+</style>
+<style id="touch-fix">
+html,body{overscroll-behavior:none}
+body,button,canvas,.tile,.card,#grid,#cards,#nav,.hud,#banner{touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+button,.tile,.card{cursor:pointer}
+button:active{transform:scale(.96)}
+img{-webkit-user-drag:none}
+</style>
+<style>
+body{height:100dvh;overflow:hidden;background:radial-gradient(420px 240px at 8% 0,rgba(255,240,180,.38),transparent 65%),radial-gradient(420px 240px at 92% 0,rgba(255,240,180,.38),transparent 65%),radial-gradient(600px 320px at 50% 110%,rgba(80,180,255,.25),transparent 65%),#102a43}
+header,.help,#energy,#cards,#next{flex:0 0 auto}
+#stage{flex:1 1 auto;min-height:0;display:flex;align-items:center;justify-content:center;width:100%}
+canvas{width:auto;height:auto;max-width:100vw;max-height:100%;min-height:0;margin:0;box-shadow:0 0 0 3px rgba(255,255,255,.18),0 0 34px rgba(120,210,255,.45),0 14px 34px rgba(0,0,0,.5);border-radius:14px}
+.card{box-shadow:0 0 12px rgba(255,200,60,.35),inset 0 -6px 14px rgba(255,160,40,.18);transition:transform .08s}
+.card.sel{box-shadow:0 0 20px rgba(255,200,60,.95),inset 0 -6px 14px rgba(255,160,40,.25)}
+button{box-shadow:0 3px 0 #0004,0 0 14px rgba(255,190,60,.5)}
+@media(max-height:500px){
+ .help,#next{display:none}
+ header{padding:4px 6px;gap:4px;flex-wrap:nowrap}
+ header b{font-size:15px;white-space:nowrap}
+ #hud{order:0;flex:1 1 auto;min-width:0;font-size:12px;padding:4px 7px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ button{flex:0 0 auto;min-height:36px;font-size:13px;padding:6px 9px;border-radius:10px}
+ #energy{height:17px;font-size:13px}
+ #cards{padding:5px 7px;gap:6px}
+ .card{min-height:54px;padding:3px 2px;font-size:11px;line-height:1.15;border-width:3px;border-radius:11px}
+ .card .icon{font-size:19px;line-height:1.1}
+ .cost{width:22px;height:22px;line-height:22px;font-size:12px}
+}
+@media(max-width:640px) and (min-height:501px){.card{min-height:72px;font-size:13px;line-height:1.2}.card .icon{font-size:25px;line-height:1.15}}
+</style></head><body>
+<header><b>⚔️ Arena Clash Offline</b><span id="hud"></span><button onclick="start(false)">New battle</button><button onclick="start(true)">Daily boss</button><button id="pauseBtn" onclick="togglePause()">Pause</button></header>
+<p class="help">1) Tap a card &nbsp; 2) Tap YOUR half to deploy &nbsp;•&nbsp; Cross bridges, break towers, take the crown 👑</p>
+<div id="stage"><canvas id="c" width="520" height="650" aria-label="Arena battle field"></canvas></div>
+<div id="energy"><div id="energyFill"></div><span id="energyText"></span></div>
+<div id="cards"></div><div id="next"></div>
+<script>
+'use strict';
+const cv=document.getElementById('c'),ctx=cv.getContext('2d');
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+let save;try{save=JSON.parse(localStorage.acSaveV2||'null')}catch(e){save=null}
+if(!save)save={trophies:+localStorage.acTrophies||0,wins:+localStorage.acWins||0,losses:0,chests:0,bestStreak:0,streak:0,level:1,xp:0};
+function persist(){localStorage.acSaveV2=JSON.stringify(save);localStorage.acTrophies=save.trophies;localStorage.acWins=save.wins}
+// name icon cost hp dmg speed range hitSpeed radius splash heal count unlock
+const CARDS=[
+['Knight','🛡️',3,720,82,38,34,.9,17,0,0,1,0],['Archers','🏹',3,260,46,40,105,1,14,0,0,2,0],
+['Brute','👹',5,1450,150,27,36,1.2,23,0,0,1,30],['Sparks','⚡',4,430,72,44,92,1,15,48,0,1,60],
+['Healer','✨',4,520,28,40,78,1,15,0,55,1,90],['Mini Bots','🤖',4,360,62,52,32,.7,13,0,0,3,120],
+['Dragon','🐲',7,1250,132,34,82,1.1,24,55,0,1,180],['Sniper','🎯',4,300,150,36,155,1.6,14,0,0,1,240]];
+let parts=[],energy,units,towers,hand,queue,sel,time,over,paused,bossMode,aiEnergy,aiT,msg,stars,shake=0,last=performance.now(),battleId=0;
+function unlocked(i){return save.trophies>=CARDS[i][12]}
+function shuffledDeck(){let pool=CARDS.map((_,i)=>i).filter(unlocked),d=[];while(d.length<8){let b=[...pool];for(let i=b.length-1;i>0;i--){let j=Math.floor(Math.random()*(i+1));[b[i],b[j]]=[b[j],b[i]]}d.push(...b)}return d.slice(0,8)}
+function start(boss=false){battleId++;bossMode=boss;energy=5;aiEnergy=5;units=[];time=0;over=false;paused=false;sel=0;aiT=1.4;stars=0;
+ let deck=shuffledDeck();hand=deck.slice(0,4);queue=deck.slice(4);
+ let scale=boss?1.55:1+Math.min(.65,save.trophies/900);
+ towers=[mkTower(105,112,-1,false,1450*scale),mkTower(415,112,-1,false,1450*scale),mkTower(260,70,-1,true,2400*scale),
+ mkTower(105,538,1,false,1450),mkTower(415,538,1,false,1450),mkTower(260,580,1,true,2400)];
+ msg=boss?'Daily boss: stronger towers, bigger reward!':'Battle! Break a tower to wake the King.';renderCards();hud()}
+function mkTower(x,y,side,king,hp){return{x,y,side,king,hp,max:hp,dmg:king?72:58,range:king?150:145,cool:0,awake:!king,r:king?34:28}}
+function hud(){document.getElementById('hud').textContent=`🏆${save.trophies}  Lv${save.level}  W${save.wins}/L${save.losses}  🎁${save.chests}  ⏱${Math.max(0,180-time).toFixed(0)}s${time>150&&!over?'  ⚡x2':''}`;
+ document.getElementById('energyFill').style.width=(energy*10)+'%';document.getElementById('energyText').textContent=`⚡ ${Math.floor(energy)} / 10`;
+ document.getElementById('next').textContent=queue.length?`Next: ${CARDS[queue[0]][1]} ${CARDS[queue[0]][0]} • ${msg}`:msg;
+ document.getElementById('pauseBtn').textContent=paused?'Resume':'Pause'}
+function renderCards(){let _key=hand.join(',')+'|'+sel+'|'+hand.map(ci=>energy>=CARDS[ci][2]?1:0).join('');if(renderCards._k===_key)return;renderCards._k=_key;document.getElementById('cards').innerHTML=hand.map((ci,pos)=>{let d=CARDS[ci];return`<div class="card ${pos===sel?'sel':''} ${energy<d[2]?'cant':''}" onpointerdown="sel=${pos};renderCards()"><span class="cost">${d[2]}</span><div class="icon">${d[1]}</div><b>${d[0]}</b><br>❤️${d[3]} ⚔️${d[4]}</div>`}).join('')}
+function spawn(side,ci,px,py){let d=CARDS[ci];burst(px,py,side===1?'#ffd166':'#ff8fab',20);for(let k=0;k<d[11];k++){let a=k/Math.max(1,d[11])*6.28,off=d[11]>1?22:0;
+ units.push({x:clamp(px+Math.cos(a)*off,20,500),y:clamp(py+Math.sin(a)*off,20,630),hp:d[3],max:d[3],dmg:d[4],sp:d[5],range:d[6],hit:d[7],r:d[8],splash:d[9],heal:d[10],side,icon:d[1],cool:.25,flash:0})}}
+cv.onpointerdown=e=>{if(over||paused)return;let r=cv.getBoundingClientRect(),px=(e.clientX-r.left)*520/r.width,py=(e.clientY-r.top)*650/r.height;
+ if(py<338){msg='Deploy on your half (bottom).';hud();return}let ci=hand[sel],cost=CARDS[ci][2];
+ if(energy<cost){msg='Not enough energy — wait for purple bar.';hud();return}
+ energy-=cost;spawn(1,ci,px,py);hand.splice(sel,1);if(queue.length){hand.push(queue.shift());queue.push(ci)}else hand.push(ci);
+ sel=clamp(sel,0,hand.length-1);msg=CARDS[ci][0]+' deployed!';renderCards();hud()};
+function togglePause(){if(!over){paused=!paused;hud()}}
+function ai(dt){aiEnergy=Math.min(10,aiEnergy+dt*(time>150?.72:.36));aiT-=dt;if(aiT>0)return;
+ aiT=Math.max(.75,2.15-save.trophies/650-Math.random()*.5);
+ let options=CARDS.map((d,i)=>i).filter(i=>CARDS[i][2]<=aiEnergy&&(bossMode||save.trophies>=CARDS[i][12]-60));
+ if(!options.length)return;let ci=options[Math.floor(Math.random()*options.length)];aiEnergy-=CARDS[ci][2];
+ let threats=units.filter(u=>u.side===1&&u.y<360);let px,py;
+ if(threats.length&&Math.random()<.72){let t=threats.sort((a,b)=>a.y-b.y)[0];px=clamp(t.x+(Math.random()*70-35),45,475);py=clamp(t.y-65,105,305)}
+ else{px=Math.random()<.5?105+Math.random()*50:365+Math.random()*50;py=205+Math.random()*75}
+ spawn(-1,ci,px,py)}
+function moveToward(u,tx,ty,dt){let dx=tx-u.x,dy=ty-u.y,d=Math.hypot(dx,dy)||1;u.x+=dx/d*u.sp*dt;u.y+=dy/d*u.sp*dt}
+function unitStep(u,dt){u.cool-=dt;u.flash=Math.max(0,u.flash-dt);
+ let foes=units.filter(v=>v.side!==u.side&&v.hp>0);
+ let enemyTowers=towers.filter(t=>t.side!==u.side&&t.hp>0);
+ // Prefer nearby troops, otherwise lane tower, king only if lane open/awake target logic
+ let near=foes.filter(v=>dist(u,v)<150).sort((a,b)=>dist(u,a)-dist(u,b))[0];
+ let laneTower=enemyTowers.filter(t=>!t.king&&(u.x<260?t.x<260:t.x>260)).sort((a,b)=>dist(u,a)-dist(u,b))[0];
+ let target=near||laneTower||enemyTowers.find(t=>t.king);
+ if(!target)return;let d=dist(u,target),reach=u.range+(target.max?target.r||16:target.r||14);
+ if(d>reach){
+   // Cross river only at bridges unless flying dragon icon
+   if(u.icon!=='🐲'&&((u.side===1&&u.y>325&&target.y<325)||(u.side===-1&&u.y<325&&target.y>325))){
+     let bx=u.x<260?90:430;if(Math.abs(u.x-bx)>18||Math.abs(u.y-325)>42){moveToward(u,bx,325,dt);return}}
+   moveToward(u,target.x,target.y,dt);return}
+ if(u.cool>0)return;u.cool=u.hit;target.flash=.12;
+ if(u.splash){units.filter(v=>v.side!==u.side&&dist(v,target)<=u.splash).forEach(v=>v.hp-=u.dmg);if(target.max&&target.r)target.hp-=u.dmg}
+ else target.hp-=u.dmg;
+ if(u.heal)units.filter(v=>v.side===u.side&&dist(v,u)<105).forEach(v=>v.hp=Math.min(v.max,v.hp+u.heal));
+ if(target.max&&target.r&&target.hp<=0){shake=8;let king=towers.find(t=>t.side===target.side&&t.king);if(king)king.awake=true}}
+function towerStep(t,dt){if(t.hp<=0||!t.awake)return;t.cool-=dt;let foes=units.filter(u=>u.side!==t.side&&u.hp>0&&dist(u,t)<=t.range+t.r).sort((a,b)=>dist(a,t)-dist(b,t));
+ if(foes.length&&t.cool<=0){foes[0].hp-=t.dmg;foes[0].flash=.12;t.cool=.85}}
+function finish(win,reason){if(over)return;over=true;stars=towers.filter(t=>t.side===-1&&t.hp<=0).length;
+ if(win){save.wins++;save.streak++;save.bestStreak=Math.max(save.bestStreak,save.streak);let gain=bossMode?45:28+stars*4;save.trophies+=gain;save.chests++;save.xp+=40;
+  msg=`🏆 Victory ${stars}⭐ +${gain} trophies + chest! ${reason}`}
+ else{save.losses++;save.streak=0;let loss=Math.min(12,save.trophies);save.trophies-=loss;save.xp+=12;msg=`Defeat -${loss}🏆. ${reason} Save energy, defend, counter-push.`}
+ while(save.xp>=save.level*120){save.xp-=save.level*120;save.level++;msg+=' Level up!'}
+ persist();renderCards();hud()}
+function step(now){requestAnimationFrame(step);let dt=Math.min(.05,(now-last)/1000);last=now;
+ if(!over&&!paused){time+=dt;energy=Math.min(10,energy+dt*(time>150?.72:.36));ai(dt);
+  units.forEach(u=>unitStep(u,dt));towers.forEach(t=>towerStep(t,dt));units=units.filter(u=>u.hp>0);parts.forEach(p=>{p.life-=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=380*dt});parts=parts.filter(p=>p.life>0);
+  // separation
+  for(let i=0;i<units.length;i++)for(let j=i+1;j<units.length;j++){let a=units[i],b=units[j],d=dist(a,b),min=a.r+b.r;if(d>0&&d<min){let push=(min-d)/2/d;a.x-=(b.x-a.x)*push;a.y-=(b.y-a.y)*push;b.x+=(b.x-a.x)*push;b.y+=(b.y-a.y)*push}}
+  let ek=towers.find(t=>t.side===-1&&t.king),pk=towers.find(t=>t.side===1&&t.king);
+  let eDown=towers.filter(t=>t.side===-1&&!t.king&&t.hp<=0).length,pDown=towers.filter(t=>t.side===1&&!t.king&&t.hp<=0).length;
+  if(ek.hp<=0)finish(true,'King tower destroyed!');
+  else if(pk.hp<=0)finish(false,'Your king fell.');
+  else if(time>=180){if(eDown!==pDown)finish(eDown>pDown,'Time: towers '+eDown+'-'+pDown+'.');
+   else{let eHp=towers.filter(t=>t.side===-1).reduce((a,t)=>a+Math.max(0,t.hp),0),pHp=towers.filter(t=>t.side===1).reduce((a,t)=>a+Math.max(0,t.hp),0);
+    finish(eHp<pHp,'Tie-break by tower health.')}} 
+  if(Math.floor(time*4)!==Math.floor((time-dt)*4)){renderCards();hud()}}
+ draw()}
+function bar(px,py,w,f,color){ctx.fillStyle='#222';ctx.fillRect(px,py,w,7);ctx.fillStyle=color;ctx.fillRect(px,py,w*clamp(f,0,1),7)}
+function draw(){ctx.save();if(shake>0){ctx.translate(Math.random()*shake-shake/2,Math.random()*shake-shake/2);shake*=.85;if(shake<.3)shake=0}
+ ctx.fillStyle='#69b56b';ctx.fillRect(-10,-10,540,670);ctx.fillStyle='#5da862';for(let i=0;i<8;i++)ctx.fillRect(0,i*82,520,40);
+ ctx.fillStyle='#4fc3f7';ctx.fillRect(0,306,520,38);
+ [[30,10],[490,10],[30,640],[490,640]].forEach(c=>{let fg=ctx.createRadialGradient(c[0],c[1],4,c[0],c[1],230);fg.addColorStop(0,'rgba(255,246,190,.5)');fg.addColorStop(1,'rgba(255,246,190,0)');ctx.fillStyle=fg;ctx.fillRect(c[0]-230,c[1]-230,460,460)});ctx.fillStyle='#8d6e63';ctx.fillRect(55,300,70,50);ctx.fillRect(395,300,70,50);
+ ctx.strokeStyle='#ffffff88';ctx.setLineDash([8,8]);ctx.beginPath();ctx.moveTo(260,0);ctx.lineTo(260,650);ctx.stroke();ctx.setLineDash([]);
+ towers.forEach(t=>{if(t.hp<=0){ctx.font='28px system-ui';ctx.fillText('💥',t.x-15,t.y+10);return}
+  ctx.save();ctx.shadowColor=t.side===1?'#64b5f6':'#ff8a80';ctx.shadowBlur=16;ctx.fillStyle=t.side===1?'#1976d2':'#c62828';let s=t.king?68:54;ctx.beginPath();ctx.roundRect(t.x-s/2,t.y-s/2,s,s,10);ctx.fill();
+  ctx.strokeStyle='#fff';ctx.lineWidth=3;ctx.stroke();ctx.restore();ctx.font='30px system-ui';ctx.fillText(t.king?'👑':'🏰',t.x-16,t.y+11);
+  if(t.king&&!t.awake){ctx.font='bold 13px system-ui';ctx.fillStyle='#fff';ctx.fillText('💤',t.x+18,t.y-18)}
+  bar(t.x-36,t.y-s/2-15,72,t.hp/t.max,t.side===1?'#64b5f6':'#ef9a9a');
+  ctx.fillStyle='#fff';ctx.font='bold 12px system-ui';ctx.textAlign='center';ctx.fillText(Math.ceil(t.hp),t.x,t.y+s/2+15);ctx.textAlign='left'});
+ units.forEach(u=>{ctx.beginPath();ctx.arc(u.x,u.y,u.r+4,0,6.29);ctx.fillStyle=u.flash>0?'#fff59d':(u.side===1?'#bbdefb':'#ffcdd2');ctx.fill();
+  ctx.strokeStyle=u.side===1?'#1565c0':'#b71c1c';ctx.lineWidth=3;ctx.stroke();ctx.font='27px system-ui';ctx.fillText(u.icon,u.x-14,u.y+10);
+  bar(u.x-21,u.y-u.r-13,42,u.hp/u.max,u.side===1?'#64b5f6':'#ef9a9a')});
+ parts.forEach(p=>{ctx.globalAlpha=Math.max(0,p.life);ctx.fillStyle=p.color;ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,6.29);ctx.fill();ctx.globalAlpha=1});
+ let vg=ctx.createRadialGradient(260,325,190,260,325,470);vg.addColorStop(0,'rgba(0,0,0,0)');vg.addColorStop(1,'rgba(4,18,36,.42)');ctx.fillStyle=vg;ctx.fillRect(0,0,520,650);
+ ctx.fillStyle='#00000066';ctx.fillRect(0,0,520,34);ctx.fillStyle='#fff';ctx.font='bold 16px system-ui';
+ ctx.fillText(msg.slice(0,48),10,22);ctx.textAlign='right';ctx.fillText('⏱'+Math.max(0,180-time).toFixed(0),510,22);ctx.textAlign='left';
+ if(paused){ctx.fillStyle='#0009';ctx.fillRect(0,0,520,650);ctx.fillStyle='#fff';ctx.font='bold 42px system-ui';ctx.textAlign='center';ctx.fillText('PAUSED',260,325);ctx.textAlign='left'}
+ if(over){ctx.fillStyle='#0008';ctx.fillRect(35,255,450,125);ctx.fillStyle='#fff';ctx.font='bold 25px system-ui';ctx.textAlign='center';
+  ctx.fillText(msg.slice(0,42),260,305);ctx.font='bold 18px system-ui';ctx.fillText('Tap New battle to play again',260,345);ctx.textAlign='left'}
+ ctx.restore()}
+function fit(){let st=document.getElementById('stage');if(!st)return;let aw=st.clientWidth,ah=st.clientHeight;if(!aw||!ah)return;let sc=Math.min(aw/520,ah/650);cv.style.width=Math.floor(520*sc)+'px';cv.style.height=Math.floor(650*sc)+'px'}
+addEventListener('resize',fit);addEventListener('orientationchange',()=>{setTimeout(fit,60);setTimeout(fit,320)});
+if(window.ResizeObserver)new ResizeObserver(fit).observe(document.getElementById('stage'));
+function burst(bx,by,color,n){for(let i=0;i<(n||18);i++){let a=Math.random()*6.28,sp=50+Math.random()*170;parts.push({x:bx,y:by,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp-60,life:.45+Math.random()*.45,color:color||'#ffd166',r:2.5+Math.random()*4})}}
+start(false);fit();requestAnimationFrame(step);
+</script>
+<script>
+['contextmenu','selectstart','dragstart','gesturestart'].forEach(function(ev){addEventListener(ev,function(e){e.preventDefault()},{passive:false})});
+addEventListener('dblclick',function(e){e.preventDefault()},{passive:false});
+var _lastTap=0;addEventListener('touchend',function(e){var n=Date.now();if(n-_lastTap<350&&e.target.closest&&e.target.closest('canvas,.tile,.card'))e.preventDefault();_lastTap=n},{passive:false});
+</script>
+</body></html>
